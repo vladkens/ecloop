@@ -665,38 +665,89 @@ void cmd_rnd(ctx_t *ctx) {
 
 void arg_search_range(args_t *args, fe range_s, fe range_e) {
   char *raw = arg_str(args, "-r");
-  if (!raw) {
+  int bits = args_uint(args, "-rbits", 0);
+
+  if (raw && bits > 0) {
+    fprintf(stderr, "error: cannot use both -r and -rbits options\n");
+    exit(1);
+  }
+
+  if (bits > 0) {
+    if (bits < 11 || bits > 256) {
+      fprintf(stderr, "invalid bit length: %d (must be between 12 and 256)\n", bits);
+      exit(1);
+    }
+    
+    // Calculate range based on bits
+    fe start, end, one, two, max_val, zero;
+    fe_set64(one, 1);
+    fe_set64(two, 2);
+    fe_set64(zero, 0);
+    
+    // Set max_val to curve order - 1
+    fe_modn_sub(max_val, zero, one);  // max_val = N - 1
+    
+    if (bits == 256) {
+      // Special case for 256 bits - use the full curve order
+      // Set start to 2^255 (0x8000...0000)
+      fe start_val = {0, 0, 0, 0x8000000000000000};
+      fe_clone(start, start_val);
+      fe_clone(end, max_val);
+    } else {
+      // Calculate start = 2^(bits-1)
+      fe_set64(start, 1);
+      for (int i = 0; i < bits - 1; i++) {
+        fe tmp;
+        fe_modp_mul(tmp, start, two);
+        fe_clone(start, tmp);
+      }
+      
+      // Calculate end = min((2^bits) - 1, max_val)
+      fe_set64(end, 1);
+      for (int i = 0; i < bits; i++) {
+        fe tmp;
+        fe_modp_mul(tmp, end, two);
+        fe_clone(end, tmp);
+      }
+      fe_modp_sub(end, end, one);
+      
+      // Ensure end doesn't exceed max_val
+      if (fe_cmp(end, max_val) > 0) {
+        fe_clone(end, max_val);
+      }
+    }
+    
+    fe_clone(range_s, start);
+    fe_clone(range_e, end);
+  } else if (raw) {
+    char *sep = strchr(raw, ':');
+    if (!sep) {
+      fprintf(stderr, "invalid search range, use format: -r 8000:ffff\n");
+      exit(1);
+    }
+
+    *sep = 0;
+    fe_modn_from_hex(range_s, raw);
+    fe_modn_from_hex(range_e, sep + 1);
+
+    if (fe_cmp64(range_s, GROUP_INV_SIZE) <= 0) {
+      fprintf(stderr, "invalid search range, start <= %#lx\n", GROUP_INV_SIZE);
+      exit(1);
+    }
+
+    if (fe_cmp(range_e, FE_P) > 0) {
+      fprintf(stderr, "invalid search range, end > FE_P\n");
+      exit(1);
+    }
+
+    if (fe_cmp(range_s, range_e) >= 0) {
+      fprintf(stderr, "invalid search range, start >= end\n");
+      exit(1);
+    }
+  } else {
+    // Default range if neither -r nor -rbits is specified
     fe_set64(range_s, GROUP_INV_SIZE);
     fe_clone(range_e, FE_P);
-    return;
-  }
-
-  char *sep = strchr(raw, ':');
-  if (!sep) {
-    fprintf(stderr, "invalid search range, use format: -r 8000:ffff\n");
-    exit(1);
-  }
-
-  *sep = 0;
-  fe_modn_from_hex(range_s, raw);
-  fe_modn_from_hex(range_e, sep + 1);
-
-  // if (fe_cmp64(range_s, GROUP_INV_SIZE) <= 0) fe_set64(range_s, GROUP_INV_SIZE + 1);
-  // if (fe_cmp(range_e, FE_P) > 0) fe_clone(range_e, FE_P);
-
-  if (fe_cmp64(range_s, GROUP_INV_SIZE) <= 0) {
-    fprintf(stderr, "invalid search range, start <= %#lx\n", GROUP_INV_SIZE);
-    exit(1);
-  }
-
-  if (fe_cmp(range_e, FE_P) > 0) {
-    fprintf(stderr, "invalid search range, end > FE_P\n");
-    exit(1);
-  }
-
-  if (fe_cmp(range_s, range_e) >= 0) {
-    fprintf(stderr, "invalid search range, start >= end\n");
-    exit(1);
   }
 }
 
@@ -760,6 +811,7 @@ void usage(const char *name) {
   printf("  -t <threads>    - number of threads to run (default: 1)\n");
   printf("  -a <addr_type>  - address type to search: c - addr33, u - addr65 (default: c)\n");
   printf("  -r <range>      - search range in hex format (example: 8000:ffff, default all)\n");
+  printf("  -rbits <bits>   - search range of specified bit length (e.g., 71 for 2^70 to 2^71-1)\n");
   printf("  -d <offs:size>  - bit offset and size for search (example: 128:32, default: 0:32)\n");
   printf("  -q              - quiet mode (no output to stdout; -o required)\n");
   printf("  -endo           - use endomorphism (default: false)\n");
