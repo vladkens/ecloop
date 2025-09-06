@@ -50,6 +50,7 @@ Compute options:
   -t <threads>    - number of threads to run (default: 1)
   -a <addr_type>  - address type to search: c - addr33, u - addr65 (default: c)
   -r <range>      - search range in hex format (example: 8000:ffff, default all)
+  -rbits <bits>   - search range specified by bit length (example: 71 for 2^70 to 2^71-1)
   -q              - quiet mode (no output to stdout; -o required)
   -endo           - use endomorphism (default: false)
 
@@ -61,12 +62,30 @@ Other commands:
 
 ### Quick Start for Bitcoin Puzzles
 
-For a quick start with Bitcoin Puzzles, there are preconfigured make commands. Simply run them, and `ecloop` will start searching for the puzzle in random mode. For example, use `make 71` for puzzle 71, `make 72` for puzzle 72, and so on. If you are lucky and find a key, the result will be saved in the `found_N.txt` file. Shortcuts available for: `28`, `32`, `36`, `71`, `73`, `74`, `75`, `76`, `77`, `78`, `79`.
+For a quick start with Bitcoin Puzzles, you can use either hex ranges or bit lengths:
+
+```sh
+# Using hex range (puzzle 71)
+./ecloop add -f data/btc-puzzles-hash -r 400000000000000000:7fffffffffffffffff
+
+# Using bit length (equivalent to the above)
+./ecloop add -f data/btc-puzzles-hash -rbits 71
+```
+
+For a quick start, there are also preconfigured make commands. Simply run them, and `ecloop` will start searching for the puzzle in random mode. For example, use `make 71` for puzzle 71, `make 72` for puzzle 72, and so on. If you are lucky and find a key, the result will be saved in the `found_N.txt` file. Shortcuts available for: `28`, `32`, `36`, `71`, `73`, `74`, `75`, `76`, `77`, `78`, `79`.
 
 ### Check keys in a given range (sequential addition)
 
+Using hex range:
+
 ```sh
 ./ecloop add -f data/btc-puzzles-hash -t 4 -r 800000:ffffff -o /tmp/found.txt
+```
+
+Or using bit length (equivalent to -r 400000000000000000:7fffffffffffffffff):
+
+```sh
+./ecloop add -f data/btc-puzzles-hash -t 4 -rbits 71 -o /tmp/found.txt
 ```
 
 - `-f` is a filter file with hash160 values to search for. It can be a list of hex-encoded hashes (one per line) or a Bloom filter (must have a `.blf` extension).
