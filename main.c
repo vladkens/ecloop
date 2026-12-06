@@ -537,11 +537,17 @@ void *cmd_mul_worker(void *arg) {
       }
     }
 
-    // compute public keys in batch
-    for (size_t i = 0; i < job->count; ++i) ec_gtable_mul(&cp[i], pk[i]);
-    ec_jacobi_grprdc(cp, job->count);
+    // key 0 has no public key, and its z = 0 would zero every point of the group inversion
+    size_t n = 0;
+    for (size_t i = 0; i < job->count; ++i) {
+      if (!fe_iszero(pk[i])) fe_clone(pk[n++], pk[i]);
+    }
 
-    check_found_mul(ctx, pk, cp, job->count);
+    // compute public keys in batch
+    for (size_t i = 0; i < n; ++i) ec_gtable_mul(&cp[i], pk[i]);
+    ec_jacobi_grprdc(cp, n);
+
+    check_found_mul(ctx, pk, cp, n);
     ctx_update(ctx, job->count);
   }
 
