@@ -11,7 +11,7 @@ A high-performance, CPU-optimized tool for computing public keys on the secp256k
 - 🍇 Precomputed tables for point multiplication
 - 🔍 Search for compressed and uncompressed public keys (hash160)
 - 🌟 Accelerated SHA-256 with SHA extension (both ARM and x86)
-- 🚀 Accelerated RIPEMD-160 [using SIMD](https://vladkens.cc/rmd160-simd/) (AVX2/NEON)
+- 🚀 Accelerated RIPEMD-160 [using SIMD](https://vladkens.me/rmd160-simd/) (AVX2/NEON)
 - 🎲 Random search within customizable bit ranges
 - 🍎 Works seamlessly on macOS and Linux
 - 🔧 Customizable search range and thread count for flexible usage
@@ -62,6 +62,10 @@ Other commands:
 ### Quick Start for Bitcoin Puzzles
 
 For a quick start with Bitcoin Puzzles, there are preconfigured make commands. Simply run them, and `ecloop` will start searching for the puzzle in random mode. For example, use `make 71` for puzzle 71, `make 72` for puzzle 72, and so on. If you are lucky and find a key, the result will be saved in the `found_N.txt` file. Shortcuts available for: `28`, `32`, `36`, `71`, `73`, `74`, `75`, `76`, `77`, `78`, `79`.
+
+#### If you find a key
+
+Spending a puzzle reveals its public key. For low puzzles, bots then find the private key in seconds and replace your transaction with a higher fee, as happened with puzzles 66 and 69. Don't broadcast the claim to the public mempool: send it directly to a miner, for example with [MARA Slipstream](https://slipstream.mara.com/).
 
 ### Check keys in a given range (sequential addition)
 
@@ -170,7 +174,7 @@ Should print output like this:
               addr65: 4.27M it/s ~ 1.17s
 ```
 
-_Note: This benchmark is run on a MacBook Pro M2._
+_Note: This benchmark is run on a MacBook Pro M2. To watch CPU temperature and power during long runs on Apple Silicon, use [macmon](https://github.com/vladkens/macmon)._
 
 ## Build on Windows with WSL
 
@@ -233,6 +237,10 @@ Thank you for your support!
 
 ## See also
 
-- [ryancdotorg/brainflayer](https://github.com/ryancdotorg/brainflayer)
-- [albertobsd/keyhunt](https://github.com/albertobsd/keyhunt)
-- [JeanLucPons/VanitySearch](https://github.com/JeanLucPons/VanitySearch)
+- [ryancdotorg/brainflayer](https://github.com/ryancdotorg/brainflayer) – brainwallet cracker with bloom filters.
+- [albertobsd/keyhunt](https://github.com/albertobsd/keyhunt) – CPU, BSGS mode for puzzles with a known public key.
+- [Dookoo2/Cyclone](https://github.com/Dookoo2/Cyclone) – CPU, AVX2 and AVX-512.
+- [JeanLucPons/VanitySearch](https://github.com/JeanLucPons/VanitySearch) – the original GPU vanity address search.
+- [FixedPaul/VanitySearch-Bitcrack](https://github.com/FixedPaul/VanitySearch-Bitcrack) – NVIDIA GPU, range search for puzzles.
+- [RetiredC/RCKangaroo](https://github.com/RetiredC/RCKangaroo) – NVIDIA GPU, kangaroo for puzzles with a known public key.
+- [vladkens/bcloop](https://github.com/vladkens/bcloop) – UTXO dump from a Bitcoin node to build a filter of used addresses.
