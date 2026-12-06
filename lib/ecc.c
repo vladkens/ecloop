@@ -686,11 +686,11 @@ void _ec_jacobi_add1(pe *r, const pe *p, const pe *q) {
 }
 
 void _ec_jacobi_rdc1(pe *r, const pe *a) {
-  // reduce Standard Projective to Affine
-  fe_clone(r->z, a->z);
-  fe_modp_inv(r->z, r->z);
-  fe_modp_mul(r->x, a->x, r->z);
-  fe_modp_mul(r->y, a->y, r->z);
+  // reduce Standard Projective to Affine; r and a can be the same point
+  fe z;
+  fe_modp_inv(z, a->z);
+  fe_modp_mul(r->x, a->x, z);
+  fe_modp_mul(r->y, a->y, z);
   fe_set64(r->z, 0x1);
 }
 
