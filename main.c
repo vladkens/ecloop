@@ -613,7 +613,8 @@ void cmd_rnd(ctx_t *ctx) {
   printf("[RANDOM MODE] offs: %d ~ bits: %d\n\n", ctx->ord_offs, ctx->ord_size);
 
   ctx_precompute_gpoints(ctx);
-  ctx->job_size = MIN((size_t)MAX_JOB_SIZE, (size_t)1 << ctx->ord_size); // don't run past window
+  size_t window = ctx->ord_size < 64 ? (size_t)1 << ctx->ord_size : SIZE_MAX;
+  ctx->job_size = MIN((size_t)MAX_JOB_SIZE, window); // don't run past window
   ctx->ts_started = tsnow(); // actual start time
 
   fe range_s, range_e;
@@ -634,6 +635,11 @@ void cmd_rnd(ctx_t *ctx) {
     // if full range is used (and no random low bits), break after first iteration
     bool is_full = ctx->ord_offs == 0 && fe_cmp(ctx->range_s, range_s) == 0 &&
                    fe_cmp(ctx->range_e, range_e) == 0;
+
+    // window end is inclusive, workers stop at range_e: move it one step past the last key
+    fe end;
+    fe_modn_add(end, ctx->range_e, ctx->stride_k);
+    if (fe_cmp(end, ctx->range_e) > 0) fe_clone(ctx->range_e, end); // unless it wraps mod N
 
     for (size_t i = 0; i < ctx->threads_count; ++i) {
       pthread_create(&ctx->threads[i], NULL, cmd_add_worker, ctx);
@@ -697,7 +703,9 @@ void load_offs_size(ctx_t *ctx, args_t *args) {
   const u32 MIN_SIZE = 20;
   const u32 MAX_SIZE = 64;
 
-  u32 range_bits = fe_bitlen(ctx->range_e);
+  fe width; // offsets above the range width would leave a single key per window
+  fe_modn_sub(width, ctx->range_e, ctx->range_s);
+  u32 range_bits = fe_bitlen(width);
   u32 default_bits = range_bits < 32 ? MAX(MIN_SIZE, range_bits) : 32;
   u32 max_offs = MAX(1ul, MAX(MIN_SIZE, range_bits) - default_bits);
 
