@@ -465,7 +465,7 @@ void check_found_mul(ctx_t *ctx, const fe *pk, const pe *cp, size_t cnt) {
     if (ctx->check_addr33) addr33_batch(hs33, cp + i, batch_size);
     if (ctx->check_addr65) addr65_batch(hs65, cp + i, batch_size);
 
-    for (size_t j = 0; j < HASH_BATCH_SIZE; ++j) {
+    for (size_t j = 0; j < batch_size; ++j) {
       if (ctx->check_addr33 && ctx_check_hash(ctx, hs33[j])) {
         // pk_verify_hash(pk[i + j], hs33[j], true, 0);
         ctx_write_found(ctx, "addr33", hs33[j], pk[i + j]);
@@ -542,6 +542,7 @@ void *cmd_mul_worker(void *arg) {
 
 void cmd_mul(ctx_t *ctx) {
   ec_gtable_init();
+  ctx->ts_started = tsnow(); // actual start time, after the table
 
   for (size_t i = 0; i < ctx->threads_count; ++i) {
     pthread_create(&ctx->threads[i], NULL, cmd_mul_worker, ctx);

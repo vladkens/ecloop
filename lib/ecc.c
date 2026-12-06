@@ -875,8 +875,37 @@ bool ec_verify(const pe *p) {
 
 // MARK: EC GTable
 
-u64 _GTABLE_W = 14;
-pe *_gtable = NULL; // GTable for precomputed points
+typedef struct pa {
+  fe x, y;
+} pa; // point in affine coordinates (z = 1): 64 bytes, one cache line
+
+u64 _GTABLE_W = 16;       // 16 windows of 16 bits: 64 MB, fastest once entries are prefetched
+pa *_gtable = NULL;       // GTable for precomputed points, aligned to a cache line
+void *_gtable_mem = NULL; // its allocation, to free
+
+void _ec_jacobi_add1_affine(pe *r, const pe *p, const pa *q) {
+  // _ec_jacobi_add1 with q in affine coordinates: qz = 1 saves three multiplications
+  fe u, v, a, vs, vc, t;
+  fe_modp_mul(u, q->y, p->z);   // u1 = qy * pz
+  fe_modp_mul(v, q->x, p->z);   // v1 = qx * pz
+  assert(fe_cmp(v, p->x) != 0); // if (v1 == v2) return
+  fe_modp_sub(u, u, p->y);      // u = u1 - u2, u2 = py
+  fe_modp_sub(v, v, p->x);      // v = v1 - v2, v2 = px
+  fe_modp_sqr(vs, v);           // v^2
+  fe_modp_mul(vc, vs, v);       // v^3
+  fe_modp_mul(vs, vs, p->x);    // v^2 * v2
+  fe_modp_sqr(a, u);            // u^2
+  fe_modp_mul(a, a, p->z);      // u^2 * w, w = pz
+  fe_modp_add(t, vs, vs);       // 2 * v^2 * v2
+  fe_modp_sub(a, a, vc);        // u^2 * w - v^3
+  fe_modp_sub(a, a, t);         // a = u^2 * w - v^3 - 2 * v^2 * v2
+  fe_modp_mul(t, vc, p->y);     // v^3 * u2
+  fe_modp_mul(r->z, vc, p->z);  // z3 = v^3 * w; p is not read below, so r can be p
+  fe_modp_mul(r->x, v, a);      // x3 = v * a
+  fe_modp_sub(a, vs, a);        // v^2 * v2 - a
+  fe_modp_mul(a, a, u);         // u * (v^2 * v2 - a)
+  fe_modp_sub(r->y, a, t);      // y3 = u * (v^2 * v2 - a) - v^3 * u2
+}
 
 // https://www.sav.sk/journals/uploads/0215094304C459.pdf (Algorithm 3)
 size_t ec_gtable_init() {
@@ -884,25 +913,33 @@ size_t ec_gtable_init() {
   u64 d = ((256 - 1) / _GTABLE_W) + 1;
   u64 s = n * d - d;
 
-  size_t mem_size = s * sizeof(pe);
-  if (_gtable != NULL) free(_gtable);
-  _gtable = (pe *)malloc(mem_size);
+  size_t mem_size = s * sizeof(pa);
+  if (_gtable_mem != NULL) free(_gtable_mem);
+  _gtable_mem = malloc(mem_size + 63); // a table entry in one cache line, not split over two
+  _gtable = (pa *)(((uintptr_t)_gtable_mem + 63) & ~(uintptr_t)63);
 
+  pe *t = (pe *)malloc(s * sizeof(pe)); // points before reducing to affine
   pe b, p;
   pe_clone(&b, &G1);
   for (u64 i = 0; i < d; ++i) {
     u64 x = (n - 1) * i;
-    pe_clone(&_gtable[x], &b);
+    pe_clone(&t[x], &b);
     pe_clone(&p, &b);
     for (u64 j = 1; j < n - 1; ++j) {
       j == 1 ? ec_jacobi_dbl(&p, &p) : ec_jacobi_add(&p, &p, &b);
       x = (n - 1) * i + j;
-      pe_clone(&_gtable[x], &p);
+      pe_clone(&t[x], &p);
     }
     ec_jacobi_add(&b, &p, &b);
   }
 
-  ec_jacobi_grprdc(_gtable, s);
+  ec_jacobi_grprdc(t, s);
+  for (u64 i = 0; i < s; ++i) {
+    fe_clone(_gtable[i].x, t[i].x);
+    fe_clone(_gtable[i].y, t[i].y);
+  }
+
+  free(t);
   return mem_size;
 }
 
@@ -918,13 +955,28 @@ void ec_gtable_mul(pe *r, const fe pk) {
   fe k;
   fe_clone(k, pk);
 
+  // table entries first, so they load from memory together and not one after each addition
+  const pa *gs[32] = {0}; // entry per window, NULL for a zero one; d <= 32 as _GTABLE_W >= 8
+  assert(d <= 32);
   for (u64 i = 0; i < d; ++i) {
     u64 b = k[0] & (n - 1);
     fe_shiftr64(k, _GTABLE_W);
     if (!b) continue;
 
-    u64 x = (n - 1) * i + b - 1;
-    fe_iszero(q.x) ? pe_clone(&q, &_gtable[x]) : ec_jacobi_add(&q, &q, &_gtable[x]);
+    gs[i] = &_gtable[(n - 1) * i + b - 1];
+    __builtin_prefetch(gs[i]);
+  }
+
+  for (u64 i = 0; i < d; ++i) {
+    if (gs[i] == NULL) continue;
+
+    if (fe_iszero(q.x)) {
+      fe_clone(q.x, gs[i]->x);
+      fe_clone(q.y, gs[i]->y);
+      fe_set64(q.z, 1);
+    } else {
+      _ec_jacobi_add1_affine(&q, &q, gs[i]);
+    }
   }
 
   pe_clone(r, &q);
