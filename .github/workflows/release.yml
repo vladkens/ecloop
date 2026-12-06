@@ -1,0 +1,38 @@
+name: release
+
+# A release is a squash-merged `release: vX.Y.Z` PR that sets VERSION in main.c and adds the
+# changelog.md section. Notes only, no binaries: ecloop is built on each machine with -march=native.
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - id: commit
+        uses: vladkens/actions/release-commit@v1
+
+      - if: steps.commit.outputs.release == 'true'
+        uses: actions/checkout@v7
+
+      - id: check
+        if: steps.commit.outputs.release == 'true'
+        uses: vladkens/actions/release-check@v1
+        with:
+          manifest: main.c
+
+      - if: steps.commit.outputs.release == 'true'
+        run: make test
+
+      - if: steps.commit.outputs.release == 'true'
+        uses: vladkens/actions/github-release@v1
+        with:
+          tag: ${{ steps.check.outputs.tag }}
+          notes-file: ${{ steps.check.outputs.notes-file }}
