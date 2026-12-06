@@ -1,3 +1,13 @@
+## v0.6.1 – 2026-12-06
+
+### Fixes
+
+- Fixed `mul` missing all matches among up to 2048 neighboring keys when the input has a key equal to 0, such as `0` or a line without hex digits (#29)
+
+**Full Changelog**: https://github.com/vladkens/ecloop/compare/v0.6.0...v0.6.1
+
+---
+
 ## v0.6.0 – 2026-12-06
 
 Mostly a speed release: on Apple M2, `add` and `rnd` run about 1.3x faster than in v0.5.0, `-endo` about 1.5x and `mul` about 2x. How much depends on the CPU and compiler.
