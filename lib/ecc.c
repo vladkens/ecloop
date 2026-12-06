@@ -281,12 +281,12 @@ void fe_modp_sub(fe r, const fe a, const fe b) { // r = a - b (mod P)
   r[2] = subc64(a[2], b[2], c, &c);
   r[3] = subc64(a[3], b[3], c, &c);
 
-  if (c) {
-    r[0] = addc64(r[0], FE_P[0], 0, &c);
-    r[1] = addc64(r[1], FE_P[1], c, &c);
-    r[2] = addc64(r[2], FE_P[2], c, &c);
-    r[3] = addc64(r[3], FE_P[3], c, &c);
-  }
+  // on borrow add P back, with a mask: a branch on random values is mispredicted half the time
+  u64 m = 0 - c;
+  r[0] = addc64(r[0], FE_P[0] & m, 0, &c);
+  r[1] = addc64(r[1], FE_P[1] & m, c, &c);
+  r[2] = addc64(r[2], FE_P[2] & m, c, &c);
+  r[3] = addc64(r[3], FE_P[3] & m, c, &c);
 }
 
 void fe_modp_add(fe r, const fe a, const fe b) { // r = a + b (mod P)
@@ -296,15 +296,20 @@ void fe_modp_add(fe r, const fe a, const fe b) { // r = a + b (mod P)
   r[2] = addc64(a[2], b[2], c, &c);
   r[3] = addc64(a[3], b[3], c, &c);
 
-  if (c || fe_cmp(r, FE_P) >= 0) {
-    r[0] = subc64(r[0], FE_P[0], 0, &c);
-    r[1] = subc64(r[1], FE_P[1], c, &c);
-    r[2] = subc64(r[2], FE_P[2], c, &c);
-    r[3] = subc64(r[3], FE_P[3], c, &c);
-  }
+  // subtract P from a sum of P or more, with a mask as in fe_modp_sub: t = r - P = r + 2^256 - P
+  // carries out exactly when r >= P
+  fe t;
+  u64 tc = 0;
+  t[0] = addc64(r[0], 0x1000003D1ULL, 0, &tc);
+  t[1] = addc64(r[1], 0, tc, &tc);
+  t[2] = addc64(r[2], 0, tc, &tc);
+  t[3] = addc64(r[3], 0, tc, &tc);
+
+  u64 m = 0 - (c | tc);
+  for (int i = 0; i < 4; ++i) r[i] = (t[i] & m) | (r[i] & ~m);
 }
 
-void fe_modp_mul(fe r, const fe a, const fe b) {
+INLINE void fe_modp_mul(fe r, const fe a, const fe b) {
   u64 rr[8] = {0}, tt[5] = {0}, c = 0;
 
   // 256bit * 256bit -> 512bit
@@ -347,7 +352,7 @@ void fe_modp_mul(fe r, const fe a, const fe b) {
   if (fe_cmp(r, FE_P) >= 0) fe_modp_sub(r, r, FE_P);
 }
 
-void fe_modp_sqr(fe r, const fe a) {
+INLINE void fe_modp_sqr(fe r, const fe a) {
   // from: https://github.com/JeanLucPons/VanitySearch/blob/1.19/IntMod.cpp#L1034
   // ~8% faster than fe_modmul(r, a, a)
   // return fe_modmul(r, a, a);
