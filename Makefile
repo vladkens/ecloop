@@ -27,7 +27,7 @@ test: build
 	@: > /tmp/ecloop_add.txt; : > /tmp/ecloop_endo.txt; : > /tmp/ecloop_mul.txt
 	./ecloop add -f data/btc-puzzles-hash -r 8000:ffffff -q -o /tmp/ecloop_add.txt
 	./ecloop add -f data/btc-puzzles-hash -r 8000:ffffff -q -o /tmp/ecloop_endo.txt -endo
-	cat data/btc-bw-priv | ./ecloop mul -f data/btc-bw-hash -a cu -q -o /tmp/ecloop_mul.txt
+	(echo 0; cat data/btc-bw-priv) | ./ecloop mul -f data/btc-bw-hash -a cu -q -o /tmp/ecloop_mul.txt
 	@test $$(wc -l < /tmp/ecloop_add.txt) -eq 9 || (echo "add: expected 9 keys" && exit 1)
 	@test $$(wc -l < /tmp/ecloop_endo.txt) -eq 9 || (echo "add -endo: expected 9 keys" && exit 1)
 	@test $$(wc -l < /tmp/ecloop_mul.txt) -eq 1080 || (echo "mul: expected 1080 keys" && exit 1)

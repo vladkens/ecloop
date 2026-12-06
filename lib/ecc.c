@@ -527,6 +527,7 @@ void _fe_modp_inv_addchn(fe r, const fe a) {
 INLINE void fe_modp_inv(fe r, const fe a) { return _fe_modp_inv_addchn(r, a); }
 
 void fe_modp_grpinv(fe r[], const u32 n) {
+  if (n == 0) return;
   fe *zs = (fe *)malloc(n * sizeof(fe));
 
   fe_clone(*zs, r[0]);
