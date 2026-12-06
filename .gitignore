@@ -7,3 +7,4 @@ ecloop.exe
 _*.txt
 found_*.txt
 *.blf
+target/

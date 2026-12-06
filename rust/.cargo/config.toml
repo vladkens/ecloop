@@ -1,0 +1,3 @@
+# like -march=native in the C build: SHA and SIMD instructions of this CPU
+[build]
+rustflags = ["-C", "target-cpu=native"]
