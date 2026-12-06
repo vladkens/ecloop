@@ -127,7 +127,7 @@ void load_filter(ctx_t *ctx, const char *filepath) {
 
   // generate in-memory bloom filter
   ctx->blf.size = ctx->to_find_count * 2;
-  ctx->blf.bits = malloc(ctx->blf.size * sizeof(u64));
+  ctx->blf.bits = calloc(ctx->blf.size, sizeof(u64));
   for (size_t i = 0; i < ctx->to_find_count; ++i) blf_add(&ctx->blf, hashes + i * 5);
 }
 
@@ -292,6 +292,11 @@ void check_found_add(ctx_t *ctx, fe const start_pk, const pe *points) {
   for (size_t i = 0; i < GROUP_INV_SIZE; i += HASH_BATCH_SIZE) {
     if (ctx->check_addr33) addr33_batch(hs33, points + i, HASH_BATCH_SIZE);
     if (ctx->check_addr65) addr65_batch(hs65, points + i, HASH_BATCH_SIZE);
+    // load the bloom filter words of the whole batch at once, not one miss after another
+    for (size_t j = 0; j < HASH_BATCH_SIZE; ++j) {
+      if (ctx->check_addr33) blf_prefetch(&ctx->blf, hs33[j]);
+      if (ctx->check_addr65) blf_prefetch(&ctx->blf, hs65[j]);
+    }
     for (size_t j = 0; j < HASH_BATCH_SIZE; ++j) {
       if (ctx->check_addr33) check_hash(ctx, true, hs33[j], start_pk, i + j, 0);
       if (ctx->check_addr65) check_hash(ctx, false, hs65[j], start_pk, i + j, 0);
@@ -333,6 +338,10 @@ void check_found_add(ctx_t *ctx, fe const start_pk, const pe *points) {
     for (size_t i = 0; i < esize; i += HASH_BATCH_SIZE) {
       if (ctx->check_addr33) addr33_batch(hs33, endos + i, HASH_BATCH_SIZE);
       if (ctx->check_addr65) addr65_batch(hs65, endos + i, HASH_BATCH_SIZE);
+      for (size_t j = 0; j < HASH_BATCH_SIZE; ++j) {
+        if (ctx->check_addr33) blf_prefetch(&ctx->blf, hs33[j]);
+        if (ctx->check_addr65) blf_prefetch(&ctx->blf, hs65[j]);
+      }
 
       for (size_t j = 0; j < HASH_BATCH_SIZE; ++j) {
         // if (ci >= (GROUP_INV_SIZE * 5)) break;

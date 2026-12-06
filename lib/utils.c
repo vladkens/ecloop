@@ -349,6 +349,16 @@ void blf_add(blf_t *blf, const h160_t hash) {
   }
 }
 
+// start loading the words of the first two bits blf_has checks: in a filter bigger than the cache
+// each one is a miss, and most lookups stop at one of them
+static inline void blf_prefetch(blf_t *blf, const h160_t hash) {
+  u64 a1 = (u64)hash[0] << 32 | hash[1];
+  u64 a2 = (u64)hash[2] << 32 | hash[3];
+  u64 a3 = (u64)hash[4] << 32 | hash[0];
+  __builtin_prefetch(&blf->bits[(a1 << 24 | a2 >> 24) % (blf->size * 64) / 64]);
+  __builtin_prefetch(&blf->bits[(a2 << 24 | a3 >> 24) % (blf->size * 64) / 64]);
+}
+
 bool blf_has(blf_t *blf, const h160_t hash) {
   u64 a1 = (u64)hash[0] << 32 | hash[1];
   u64 a2 = (u64)hash[2] << 32 | hash[3];
