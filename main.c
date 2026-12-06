@@ -615,7 +615,7 @@ void cmd_rnd(ctx_t *ctx) {
   ctx_precompute_gpoints(ctx);
   size_t window = ctx->ord_size < 64 ? (size_t)1 << ctx->ord_size : SIZE_MAX;
   ctx->job_size = MIN((size_t)MAX_JOB_SIZE, window); // don't run past window
-  ctx->ts_started = tsnow(); // actual start time
+  ctx->ts_started = tsnow();                         // actual start time
 
   fe range_s, range_e;
   fe_clone(range_s, ctx->range_s);
