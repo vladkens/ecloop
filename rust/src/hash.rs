@@ -11,30 +11,36 @@ pub fn hex(h: &H160) -> String {
 
 // up to 16 affine points: compressed (02 / 03, x) keys
 pub fn addr33(ps: &[Pe]) -> [H160; LANES] {
-  let mut x = [[0; 16]; LANES];
-  for (x, p) in x.iter_mut().zip(ps) {
-    let mut msg = [0u8; 64];
-    msg[0] = 2 + (p.y[0] & 1) as u8;
-    put_be(&mut msg[1..33], &p.x);
-    msg[33] = 0x80;
-    msg[62..64].copy_from_slice(&[0x01, 0x08]); // 264 bits
-    rmd_block(x, &sha256(&msg));
+  let mut msg = [[0u8; 64]; LANES];
+  for (m, p) in msg.iter_mut().zip(ps) {
+    m[0] = 2 + (p.y[0] & 1) as u8;
+    put_be(&mut m[1..33], &p.x);
+    m[33] = 0x80;
+    m[62..64].copy_from_slice(&[0x01, 0x08]); // 264 bits
   }
 
-  rmd160(&x)
+  hash160(&msg[..ps.len()])
 }
 
 // up to 16 affine points: uncompressed (04, x, y) keys
 pub fn addr65(ps: &[Pe]) -> [H160; LANES] {
+  let mut msg = [[0u8; 128]; LANES];
+  for (m, p) in msg.iter_mut().zip(ps) {
+    m[0] = 4;
+    put_be(&mut m[1..33], &p.x);
+    put_be(&mut m[33..65], &p.y);
+    m[65] = 0x80;
+    m[126..128].copy_from_slice(&[0x02, 0x08]); // 520 bits
+  }
+
+  hash160(&msg[..ps.len()])
+}
+
+// all messages before the first hash: each hash right after its message ran serially on Zen 4
+fn hash160<const N: usize>(msg: &[[u8; N]]) -> [H160; LANES] {
   let mut x = [[0; 16]; LANES];
-  for (x, p) in x.iter_mut().zip(ps) {
-    let mut msg = [0u8; 128];
-    msg[0] = 4;
-    put_be(&mut msg[1..33], &p.x);
-    put_be(&mut msg[33..65], &p.y);
-    msg[65] = 0x80;
-    msg[126..128].copy_from_slice(&[0x02, 0x08]); // 520 bits
-    rmd_block(x, &sha256(&msg));
+  for (x, m) in x.iter_mut().zip(msg) {
+    rmd_block(x, &sha256(m));
   }
 
   rmd160(&x)

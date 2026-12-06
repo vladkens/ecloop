@@ -34,9 +34,12 @@ Traps found on the way, all in code that looks fine:
 
 - `[v; 4]` of registers is a loop; LLVM then runs them one by one: RIPEMD-160 3.4x slower
 - SHA-256 rounds over `m[i % 4]` are not unrolled: 1.7x slower; rotate the array by value
-- `borrowing_sub` gives no `sbcs` chain on ARM (`carrying_add` gives `adcs`): not fixed
+- `borrowing_sub` gives no `sbcs` chain on ARM: an LLVM gap, see below
 - `carrying_mul_add` per limb keeps a carry per product; products first, then one add chain
 - Branchless `r >= P` after each multiplication: slower than C's almost-never-taken branch
+- Each message hashed right after it is written: hashes run serially on Zen 4, 1.45x slower
+
+`borrowing_sub` is the one trap left. rustc emits it as `sub` + `icmp ult` and leaves it to LLVM to form `usub.with.overflow` again ([builder.rs](https://github.com/rust-lang/rust/blob/0218e9210aef8e5f816a6397874368bd4b8d4dae/compiler/rustc_codegen_llvm/src/builder.rs#L635-L640)). LLVM does this on x86, where it gives `sbb`, but not on AArch64: its [`shouldFormOverflowOp`](https://github.com/llvm/llvm-project/blob/c866781d60846f16835412ea2a3b715b3fa92454/llvm/lib/Target/AArch64/AArch64ISelLowering.h#L333-L338) allows only `uaddo`. So each limb gets `subs` + `cset` instead of one `subs`/`sbcs` chain, and a field subtraction takes 2.6 ns against 1.5 ns in C on M5. With the overflow intrinsic put back by hand, `llc` gives the chain. The LLVM change was tried in [llvm#162907](https://github.com/llvm/llvm-project/pull/162907) and closed over regressions elsewhere. An `asm!` block with `subs`/`sbcs` in `sub4` brings `add` on M5 to C's speed (11.0 against 10.3 Mkeys/s, C 11.1); it is not in the code.
 
 ## Speed
 
@@ -44,14 +47,19 @@ Mkeys/s, C (`make build`) against Rust (`make build`), mean of two interleaved 1
 
 | CPU, C compiler | mode | C 1t | Rust 1t | C 4t | Rust 4t |
 | --- | --- | --: | --: | --: | --: |
-| Apple M5, clang 21 | add | 11.2 | 10.2 | 34.3 | 30.9 |
-| | add -endo | 18.0 | 16.6 | 50.2 | 46.8 |
-| | mul | 0.68 | 0.74 | 2.09 | 2.33 |
-| Apple M2, clang 21 | add | 8.27 | 7.63 | 29.6 | 27.3 |
-| | add -endo | 14.4 | 13.2 | 48.8 | 44.3 |
-| | mul | 0.51 | 0.53 | 1.91 | 1.98 |
-| Intel N100, gcc 15 | add | 4.02 | 4.24 | 10.2 | 11.0 |
-| | add -endo | 7.14 | 6.41 | 14.5 | 13.2 |
-| | mul | 0.19 | 0.26 | 0.46 | 0.64 |
+| Apple M5, clang 21 | add | 11.1 | 10.2 | 34.1 | 31.1 |
+| | add -endo | 17.8 | 16.5 | 50.4 | 46.9 |
+| | mul | 0.68 | 0.73 | 2.10 | 2.33 |
+| Apple M2, clang 21 | add | 8.23 | 7.61 | 29.6 | 27.3 |
+| | add -endo | 14.4 | 13.3 | 48.6 | 44.8 |
+| | mul | 0.51 | 0.53 | 1.90 | 1.98 |
+| AMD Ryzen 9 7945HX (WSL), clang 18 | add | 12.9 | 12.5 | 50.4 | 48.5 |
+| | add -endo | 23.3 | 21.2 | 86.5 | 78.2 |
+| | mul | 0.58 | 0.62 | 2.23 | 2.42 |
+| Intel N100, gcc 15 | add | 3.89 | 4.43 | 10.2 | 11.4 |
+| | add -endo | 7.14 | 6.88 | 14.5 | 14.0 |
+| | mul | 0.19 | 0.26 | 0.46 | 0.63 |
 
-Rust 1.99-1.100. Rust is 7-10% slower in `add` on ARM and in `-endo` everywhere, and faster in `mul` everywhere. On ARM part of it is probably the subtraction without `sbcs` (2.7 ns against 1.5 ns in C on M5); the rest was not looked into. The AVX-512 path compiles but was not run.
+Rust 1.99-1.100, built for the CPU (`znver4` with AVX-512 on the Ryzen). Rust is 7-9% slower than C in `add` and `-endo` on the Apple CPUs, 3-10% on the Ryzen, 4% in `-endo` on the N100 and faster in `add` there, and faster in `mul` everywhere (not looked into). On ARM part of the gap is the subtraction without `sbcs`. On the Ryzen, C runs at one of two speeds from run to run (`add` 12.9 or 10.1 Mkeys/s, `-endo` 23.3 or 17.9); the table has the faster one.
+
+A static musl build of the Rust port (the easy way to cross-compile) reached only 44 Mkeys/s in `add` at 16 threads on the Ryzen, against 122 with glibc (both AVX2). The group inversion allocates a 32 KB buffer per 2048 keys, as C does; with the buffer reused per thread, the musl build reached 122 too.
