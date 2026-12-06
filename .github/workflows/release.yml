@@ -1,7 +1,8 @@
 name: release
 
 # A release is a squash-merged `release: vX.Y.Z` PR that sets VERSION in main.c and adds the
-# changelog.md section. Notes only, no binaries: ecloop is built on each machine with -march=native.
+# changelog.md section. Notes only, no binaries: ecloop is built on each machine for its CPU,
+# and the Homebrew formula builds it from the tag's source archive.
 
 on:
   push:
@@ -36,3 +37,18 @@ jobs:
         with:
           tag: ${{ steps.check.outputs.tag }}
           notes-file: ${{ steps.check.outputs.notes-file }}
+
+      # homebrew-bump hashes the archive the formula downloads, so fetch it once here
+      - if: steps.commit.outputs.release == 'true'
+        env:
+          TAG: ${{ steps.check.outputs.tag }}
+        run: curl -fsSL --retry 3 -o ecloop.tar.gz "https://github.com/$GITHUB_REPOSITORY/archive/refs/tags/$TAG.tar.gz"
+
+      - if: steps.commit.outputs.release == 'true'
+        uses: vladkens/actions/homebrew-bump@v1
+        with:
+          tag: ${{ steps.check.outputs.tag }}
+          file: ecloop.tar.gz
+          url: https://github.com/${{ github.repository }}/archive/refs/tags/${{ steps.check.outputs.tag }}.tar.gz
+          tap: vladkens/homebrew-tap
+          token: ${{ secrets.HOMEBREW_REPO_TOKEN }}
