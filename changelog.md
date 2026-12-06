@@ -1,3 +1,31 @@
+## v0.6.0 – 2026-12-06
+
+Mostly a speed release: on Apple M2, `add` and `rnd` run about 1.3x faster than in v0.5.0, `-endo` about 1.5x and `mul` about 2x. How much depends on the CPU and compiler.
+
+### Features
+
+- Added `make test` to check a build: arithmetic tests and searches that must find known keys (#18)
+
+### Fixes
+
+- Fixed a crash with `-seed`; a seed now gives other ranges than in older builds (#18)
+- Fixed random mode with `-d` and `-r`: missed keys at window ends, a hang on narrow ranges and broken `-d X:64` (#18)
+- Fixed field arithmetic edge cases that gave wrong results for rare inputs (#18)
+- Fixed the build on Linux arm64 and other non-x86 systems (#18)
+- Fixed `mul` showing a lower speed than real and checking stale slots past the end of the input (#24)
+
+### Improvements
+
+- Improved `add`, `rnd` and `-endo` speed on Apple Silicon, other ARM and AVX-512 CPUs (#19)
+- Improved speed of all search commands, most of all in builds with gcc older than 14 on x86 (#23)
+- Improved `mul` speed about 2x (#24)
+- Improved speed about 2x on Linux arm64 CPUs with SHA-256 instructions (#25)
+- Improved speed with bloom filters bigger than the CPU cache (#26)
+
+**Full Changelog**: https://github.com/vladkens/ecloop/compare/v0.5.0...v0.6.0
+
+---
+
 ## v0.5.0 – 2025-06-03
 
 ### Features

@@ -13,7 +13,7 @@
 #include "lib/tests.c"
 #include "lib/utils.c"
 
-#define VERSION "0.5.0"
+#define VERSION "0.6.0"
 #define MAX_JOB_SIZE 1024 * 1024 * 2
 #define GROUP_INV_SIZE 2048ul
 #define MAX_LINE_SIZE 1025
