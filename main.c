@@ -81,7 +81,7 @@ void load_filter(ctx_t *ctx, const char *filepath) {
     exit(1);
   }
 
-  char *ext = strrchr(filepath, '.');
+  const char *ext = strrchr(filepath, '.');
   if (ext != NULL && strcmp(ext, ".blf") == 0) {
     if (!blf_load(filepath, &ctx->blf)) exit(1);
     fclose(file);
