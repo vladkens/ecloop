@@ -8,20 +8,24 @@ on:
       - .github/workflows/*.yml
       - lib/**
       - main.c
+      - Makefile
 
 jobs:
   build:
     strategy:
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - if: matrix.os == 'ubuntu-latest'
+      - if: startsWith(matrix.os, 'ubuntu')
         run: sudo apt update && sudo apt install -y clang
-      
+
       - run: clang -v
       - run: make build
       - run: ./ecloop -v
-      - run: ./ecloop add -f data/btc-puzzles-hash -r 8000:ffff -q -o /dev/null
+      - run: make test
+
+      - if: startsWith(matrix.os, 'ubuntu')
+        run: make test CC=clang

@@ -10,6 +10,7 @@
 #include "lib/addr.c"
 #include "lib/bench.c"
 #include "lib/ecc.c"
+#include "lib/tests.c"
 #include "lib/utils.c"
 
 #define VERSION "0.5.0"
@@ -578,16 +579,7 @@ void cmd_mul(ctx_t *ctx) {
 // MARK: CMD_RND
 
 void gen_random_range(ctx_t *ctx, const fe a, const fe b) {
-  fe_rand_range(ctx->range_s, a, b, !ctx->has_seed);
-  fe_clone(ctx->range_e, ctx->range_s);
-  for (u32 i = ctx->ord_offs; i < (ctx->ord_offs + ctx->ord_size); ++i) {
-    ctx->range_s[i / 64] &= ~(1ULL << (i % 64));
-    ctx->range_e[i / 64] |= 1ULL << (i % 64);
-  }
-
-  // put in bounds
-  if (fe_cmp(ctx->range_s, a) <= 0) fe_clone(ctx->range_s, a);
-  if (fe_cmp(ctx->range_e, b) >= 0) fe_clone(ctx->range_e, b);
+  fe_rand_window(ctx->range_s, ctx->range_e, a, b, ctx->ord_offs, ctx->ord_size, !ctx->has_seed);
 }
 
 void print_range_mask(fe range_s, u32 bits_size, u32 offset, bool use_color) {
@@ -621,7 +613,7 @@ void cmd_rnd(ctx_t *ctx) {
   printf("[RANDOM MODE] offs: %d ~ bits: %d\n\n", ctx->ord_offs, ctx->ord_size);
 
   ctx_precompute_gpoints(ctx);
-  ctx->job_size = MAX_JOB_SIZE;
+  ctx->job_size = MIN((size_t)MAX_JOB_SIZE, (size_t)1 << ctx->ord_size); // don't run past window
   ctx->ts_started = tsnow(); // actual start time
 
   fe range_s, range_e;
@@ -639,8 +631,9 @@ void cmd_rnd(ctx_t *ctx) {
     print_range_mask(ctx->range_e, ctx->ord_size, ctx->ord_offs, ctx->use_color);
     ctx_print_status(ctx);
 
-    // if full range is used, skip break after first iteration
-    bool is_full = fe_cmp(ctx->range_s, range_s) == 0 && fe_cmp(ctx->range_e, range_e) == 0;
+    // if full range is used (and no random low bits), break after first iteration
+    bool is_full = ctx->ord_offs == 0 && fe_cmp(ctx->range_s, range_s) == 0 &&
+                   fe_cmp(ctx->range_e, range_e) == 0;
 
     for (size_t i = 0; i < ctx->threads_count; ++i) {
       pthread_create(&ctx->threads[i], NULL, cmd_add_worker, ctx);
@@ -755,14 +748,15 @@ void usage(const char *name) {
   printf("  mul             - search hex encoded private keys (from stdin)\n");
   printf("  rnd             - search random range of bits in given range\n");
   printf("\nCompute options:\n");
-  printf("  -f <file>       - filter file to search (list of hashes or bloom fitler)\n");
+  printf("  -f <file>       - filter file to search (list of hashes or bloom filter)\n");
   printf("  -o <file>       - output file to write found keys (default: stdout)\n");
-  printf("  -t <threads>    - number of threads to run (default: 1)\n");
+  printf("  -t <threads>    - number of threads to run (default: all cores)\n");
   printf("  -a <addr_type>  - address type to search: c - addr33, u - addr65 (default: c)\n");
   printf("  -r <range>      - search range in hex format (example: 8000:ffff, default all)\n");
   printf("  -d <offs:size>  - bit offset and size for search (example: 128:32, default: 0:32)\n");
   printf("  -q              - quiet mode (no output to stdout; -o required)\n");
   printf("  -endo           - use endomorphism (default: false)\n");
+  printf("  -seed <str>     - seed for random mode to repeat the same ranges (default: urandom)\n");
   printf("\nOther commands:\n");
   printf("  blf-gen         - create bloom filter from list of hex-encoded hash160\n");
   printf("  blf-check       - check bloom filter for given hex-encoded hash160\n");
@@ -779,6 +773,7 @@ void init(ctx_t *ctx, args_t *args) {
     if (strcmp(args->argv[1], "bench") == 0) return run_bench();
     if (strcmp(args->argv[1], "bench-gtable") == 0) return run_bench_gtable();
     if (strcmp(args->argv[1], "mult-verify") == 0) return mult_verify();
+    if (strcmp(args->argv[1], "test") == 0) return run_tests();
   }
 
   ctx->use_color = isatty(fileno(stdout));
@@ -800,8 +795,7 @@ void init(ctx_t *ctx, args_t *args) {
   char *seed = arg_str(args, "-seed");
   if (seed != NULL) {
     ctx->has_seed = true;
-    srand(encode_seed(seed));
-    free(seed);
+    prand_seed(encode_seed(seed));
   }
 
   char *path = arg_str(args, "-f");
