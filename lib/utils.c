@@ -80,7 +80,17 @@ static void _close_urandom(void) {
   }
 }
 
-u64 _prand64() { return (u64)rand() << 32 | (u64)rand(); }
+// splitmix64: seeded generator for reproducible runs (rand() gives only 31 bits on macOS / glibc)
+static u64 _prand_state = 0;
+
+void prand_seed(u64 seed) { _prand_state = seed; }
+
+u64 _prand64() {
+  u64 z = (_prand_state += 0x9e3779b97f4a7c15);
+  z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9;
+  z = (z ^ (z >> 27)) * 0x94d049bb133111eb;
+  return z ^ (z >> 31);
+}
 
 u64 _urand64() {
   if (_urandom == NULL) {
@@ -104,12 +114,11 @@ u64 _urand64() {
 
 INLINE u64 rand64(bool urandom) { return urandom ? _urand64() : _prand64(); }
 
-u32 encode_seed(const char *seed) {
-  u32 hash = 0;
+u64 encode_seed(const char *seed) {
+  u64 hash = 0;
   while (*seed) {
     char c = *seed++;
     hash = (hash << 5) - hash + (unsigned char)c;
-    hash &= 0xFFFFFFFF;
   }
   return hash;
 }
@@ -118,12 +127,10 @@ u32 encode_seed(const char *seed) {
 
 void fe_prand(fe r) {
   for (int i = 0; i < 4; ++i) r[i] = _prand64();
-  r[3] &= 0xfffffffefffffc2f;
 }
 
 void fe_urand(fe r) {
   for (int i = 0; i < 4; ++i) r[i] = _urand64();
-  r[3] &= 0xfffffffefffffc2f;
 }
 
 void fe_rand_range(fe r, const fe a, const fe b, bool urandom) {
@@ -150,6 +157,43 @@ void fe_rand_range(fe r, const fe a, const fe b, bool urandom) {
   assert(fe_cmp(x, a) >= 0);
   assert(fe_cmp(x, b) <= 0);
   fe_clone(r, x);
+}
+
+INLINE void fe_copy_low_bits(fe r, const fe a, const u32 n) { // r[0..n) = a[0..n)
+  for (u32 i = 0; i < 4; ++i) {
+    u32 lb = i * 64;
+    u64 m = n >= lb + 64 ? ~0ULL : (n <= lb ? 0 : (1ULL << (n - lb)) - 1);
+    r[i] = (r[i] & ~m) | (a[i] & m);
+  }
+}
+
+void fe_rand_window(fe rs, fe re, const fe a, const fe b, u32 offs, u32 size, bool urandom) {
+  // random sub-range in [a, b]: bits [offs, offs + size) are dynamic, other bits are random;
+  // bits below offs are the same in both ends, so rs + k * 2^offs only walks keys in [a, b]
+  fe x, step;
+  fe_rand_range(x, a, b, urandom);
+  fe_clone(rs, x);
+  fe_clone(re, x);
+  for (u32 i = offs; i < (offs + size); ++i) {
+    rs[i / 64] &= ~(1ULL << (i % 64));
+    re[i / 64] |= 1ULL << (i % 64);
+  }
+
+  // put in bounds
+  fe_set64(step, 1);
+  fe_shiftl(step, offs);
+
+  if (fe_cmp(rs, a) < 0) {
+    fe_clone(rs, a);
+    fe_copy_low_bits(rs, x, offs);
+    if (fe_cmp(rs, a) < 0) fe_modn_add(rs, rs, step);
+  }
+
+  if (fe_cmp(re, b) > 0) {
+    fe_clone(re, b);
+    fe_copy_low_bits(re, x, offs);
+    if (fe_cmp(re, b) > 0) fe_modn_sub(re, re, step);
+  }
 }
 
 // MARK: args

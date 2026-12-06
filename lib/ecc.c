@@ -178,7 +178,7 @@ void fe_modn_add(fe r, const fe a, const fe b) { // r = a + b (mod N)
   r[2] = addc64(a[2], b[2], c, &c);
   r[3] = addc64(a[3], b[3], c, &c);
 
-  if (c) {
+  if (c || fe_cmp(r, FE_N) >= 0) {
     r[0] = subc64(r[0], FE_N[0], 0, &c);
     r[1] = subc64(r[1], FE_N[1], c, &c);
     r[2] = subc64(r[2], FE_N[2], c, &c);
@@ -296,7 +296,7 @@ void fe_modp_add(fe r, const fe a, const fe b) { // r = a + b (mod P)
   r[2] = addc64(a[2], b[2], c, &c);
   r[3] = addc64(a[3], b[3], c, &c);
 
-  if (c) {
+  if (c || fe_cmp(r, FE_P) >= 0) {
     r[0] = subc64(r[0], FE_P[0], 0, &c);
     r[1] = subc64(r[1], FE_P[1], c, &c);
     r[2] = subc64(r[2], FE_P[2], c, &c);
@@ -342,6 +342,7 @@ void fe_modp_mul(fe r, const fe a, const fe b) {
   r[1] = addc64(rr[1], hi, c, &c);
   r[2] = addc64(rr[2], 0, c, &c);
   r[3] = addc64(rr[3], 0, c, &c);
+  if (c) fe_add64(r, 0x1000003D1ULL); // rare: 2^256 = 0x1000003D1 (mod P), r is small here
 
   if (fe_cmp(r, FE_P) >= 0) fe_modp_sub(r, r, FE_P);
 }
@@ -439,6 +440,7 @@ void fe_modp_sqr(fe r, const fe a) {
   r[1] = addc64(rr[1], hi, c, &c);
   r[2] = addc64(rr[2], 0, c, &c);
   r[3] = addc64(rr[3], 0, c, &c);
+  if (c) fe_add64(r, 0x1000003D1ULL); // rare: 2^256 = 0x1000003D1 (mod P), r is small here
 
   if (fe_cmp(r, FE_P) >= 0) fe_modp_sub(r, r, FE_P);
 }
@@ -452,7 +454,7 @@ void _fe_modp_inv_binpow(fe r, const fe a) {
   p[0] -= 2;
 
   while (p[0] || p[1] || p[2] || p[3]) {       // p > 0
-    if ((a[0] & 1) != 0) fe_modp_mul(q, q, t); // when odd
+    if ((p[0] & 1) != 0) fe_modp_mul(q, q, t); // when odd
     fe_modp_sqr(t, t);
     fe_shiftr64(p, 1);
   }

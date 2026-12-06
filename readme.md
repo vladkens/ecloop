@@ -27,17 +27,12 @@ _\* On macOS, you may need to run `xcode-select --install` first._
 
 By default, `cc` is used as the compiler. Using `clang` may produce [faster code](https://github.com/vladkens/ecloop/issues/7) than `gcc`. You can explicitly specify the compiler for any `make` command using the `CC` parameter. For example: `make add CC=clang`.
 
-Also, verify correctness with the following commands (some compiler versions may have issues with built-ins used in the code):
-
-```sh
-make add # should found 9 keys
-make mul # should found 1080 keys
-```
+Also, verify correctness with `make test` (some compiler versions may have issues with built-ins used in the code). It checks the arithmetic and runs searches that must find known keys.
 
 ## Usage
 
 ```text
-Usage: ./ecloop <cmd> [-t <threads>] [-f <filepath>] [-a <addr_type>] [-r <range>]
+Usage: ./ecloop <cmd> [-t <threads>] [-f <file>] [-a <addr_type>] [-r <range>]
 
 Compute commands:
   add             - search in given range with batch addition
@@ -45,16 +40,19 @@ Compute commands:
   rnd             - search random range of bits in given range
 
 Compute options:
-  -f <file>       - filter file to search (list of hashes or bloom fitler)
+  -f <file>       - filter file to search (list of hashes or bloom filter)
   -o <file>       - output file to write found keys (default: stdout)
-  -t <threads>    - number of threads to run (default: 1)
+  -t <threads>    - number of threads to run (default: all cores)
   -a <addr_type>  - address type to search: c - addr33, u - addr65 (default: c)
   -r <range>      - search range in hex format (example: 8000:ffff, default all)
+  -d <offs:size>  - bit offset and size for search (example: 128:32, default: 0:32)
   -q              - quiet mode (no output to stdout; -o required)
   -endo           - use endomorphism (default: false)
+  -seed <str>     - seed for random mode to repeat the same ranges (default: urandom)
 
 Other commands:
   blf-gen         - create bloom filter from list of hex-encoded hash160
+  blf-check       - check bloom filter for given hex-encoded hash160
   bench           - run benchmark of internal functions
   bench-gtable    - run benchmark of ecc multiplication (with different table size)
 ```
@@ -123,9 +121,9 @@ iter1: d33abfe4b9152c08 7176d067XXXXXXXX 27d4419e6969a205 4d1deb10e4929621
 iter2: 1b354d3094405c2f bf8f5c15XXXXXXXX 46804248255476e9 800f26edd71ad0d7
 ```
 
-X represents dynamic bits; other bits are randomly generated during large iterations.
+X represents dynamic bits; other bits are randomly generated during large iterations. Bits below the offset stay the same within one iteration, so each iteration checks `2^size` keys.
 
-_Note: You can also combine random search with `-r` param for shorter ranges._
+_Note: You can also combine random search with `-r` param for shorter ranges. Add `-seed <str>` to repeat the same sequence of ranges on every run._
 
 ### Generating bloom filter
 

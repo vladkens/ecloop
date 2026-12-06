@@ -1,10 +1,12 @@
-.PHONY: default clean build bench fmt add mul rnd blf remote
+.PHONY: test build clean
+.PHONY: default bench fmt add mul rnd blf verify puzzle remote bench-compare
 
 CC = cc
 CC_FLAGS ?= -O3 -ffast-math -Wall -Wextra
+CC_FLAGS += -pthread
 
 ifeq ($(shell uname -m),x86_64)
-	CC_FLAGS += -march=native -pthread -lpthread
+	CC_FLAGS += -march=native
 endif
 
 default: build
@@ -14,6 +16,17 @@ clean:
 
 build: clean
 	$(CC) $(CC_FLAGS) main.c -o ecloop
+
+test: build
+	./ecloop test
+	@: > /tmp/ecloop_add.txt; : > /tmp/ecloop_endo.txt; : > /tmp/ecloop_mul.txt
+	./ecloop add -f data/btc-puzzles-hash -r 8000:ffffff -q -o /tmp/ecloop_add.txt
+	./ecloop add -f data/btc-puzzles-hash -r 8000:ffffff -q -o /tmp/ecloop_endo.txt -endo
+	cat data/btc-bw-priv | ./ecloop mul -f data/btc-bw-hash -a cu -q -o /tmp/ecloop_mul.txt
+	@test $$(wc -l < /tmp/ecloop_add.txt) -eq 9 || (echo "add: expected 9 keys" && exit 1)
+	@test $$(wc -l < /tmp/ecloop_endo.txt) -eq 9 || (echo "add -endo: expected 9 keys" && exit 1)
+	@test $$(wc -l < /tmp/ecloop_mul.txt) -eq 1080 || (echo "mul: expected 1080 keys" && exit 1)
+	@echo "found keys: ok"
 
 bench: build
 	./ecloop bench
