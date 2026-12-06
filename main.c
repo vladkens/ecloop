@@ -742,7 +742,8 @@ void load_offs_size(ctx_t *ctx, args_t *args) {
     exit(1);
   }
 
-  ctx->ord_offs = MIN(max_offs, tmp_offs);
+  // keep the window inside the range width
+  ctx->ord_offs = MIN(range_bits > tmp_size ? range_bits - tmp_size : 0, tmp_offs);
   ctx->ord_size = tmp_size;
 }
 
