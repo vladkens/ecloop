@@ -22,26 +22,17 @@ jobs:
       - if: steps.commit.outputs.release == 'true'
         uses: actions/checkout@v7
 
-      # the Makefile's `%:` puzzle shortcut makes an unknown target a silent no-op
-      - if: steps.commit.outputs.release == 'true'
-        run: |
-          if ! grep -q '^test:' Makefile; then echo "::error::Makefile has no test target"; exit 1; fi
-          make test
+      - id: check
+        if: steps.commit.outputs.release == 'true'
+        uses: vladkens/actions/release-check@v1
+        with:
+          manifest: main.c
 
       - if: steps.commit.outputs.release == 'true'
-        id: notes
-        env:
-          MESSAGE: ${{ github.event.head_commit.message }}
-        run: |
-          tag=$(printf '%s\n' "$MESSAGE" | head -1 | sed -E 's/^release: (v[0-9]+\.[0-9]+\.[0-9]+)( \(#[0-9]+\))?$/\1/')
-          version=$(sed -n 's/^#define VERSION "\(.*\)"/\1/p' main.c)
-          if [ "$tag" != "v$version" ]; then echo "::error::$tag does not match VERSION $version in main.c"; exit 1; fi
-          awk -v tag="$tag" '$1 == "##" && $2 == tag { f = 1; next } f && /^## / { exit } f && !/^---$/' changelog.md > notes.md
-          if ! grep -q '^- ' notes.md; then echo "::error::changelog.md has no entries for $tag"; exit 1; fi
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+        run: make test
 
       - if: steps.commit.outputs.release == 'true'
         uses: vladkens/actions/github-release@v1
         with:
-          tag: ${{ steps.notes.outputs.tag }}
-          notes-file: notes.md
+          tag: ${{ steps.check.outputs.tag }}
+          notes-file: ${{ steps.check.outputs.notes-file }}
