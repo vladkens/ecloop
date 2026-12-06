@@ -9,6 +9,11 @@ ifeq ($(shell uname -m),x86_64)
 	CC_FLAGS += -march=native
 endif
 
+# Linux arm64 compilers target plain armv8-a, without the SHA-256 instructions most CPUs have
+ifeq ($(shell uname -m)$(shell grep -owm1 sha2 /proc/cpuinfo 2>/dev/null),aarch64sha2)
+	CC_FLAGS += -march=armv8-a+crypto
+endif
+
 default: build
 
 clean:
