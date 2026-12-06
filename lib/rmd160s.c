@@ -16,32 +16,34 @@
 #define RMD_K4 0x10325476
 #define RMD_K5 0xC3D2E1F0
 
-#if defined(__aarch64__) && defined(__ARM_NEON) && !defined(NO_SIMD)
-  #include <arm_neon.h>
+#if ((defined(__aarch64__) && defined(__ARM_NEON)) ||                                              \
+     (defined(__x86_64__) && defined(__AVX512F__))) &&                                             \
+    !defined(NO_SIMD)
+// 16 lanes in a GCC / Clang vector: 4 NEON registers or one AVX-512 register. One NEON register
+// gives only two dependency chains (left and right lines), too few to keep all NEON pipes busy
+typedef uint32_t rmd_vec_t __attribute__((vector_size(64)));
 
-  #define RMD_LEN 4
-  #define RMD_VEC uint32x4_t
-  #define RMD_LD_NUM(x) vdupq_n_u32(x)
+  #define RMD_LEN 16
+  #define RMD_VEC rmd_vec_t
+  #define RMD_LD_NUM(x) ((RMD_VEC){0} + (uint32_t)(x))
 
-  #define RMD_SWAP(x) vreinterpretq_u32_u8(vrev32q_u8(vreinterpretq_u8_u32(x)))
-  #define RMD_LOAD(x, i) vld1q_u32(((uint32_t[4]){x[0][i], x[1][i], x[2][i], x[3][i]}))
+  #define RMD_SWAP(x) (((x) << 24) | (((x) << 8) & 0xff0000) | (((x) >> 8) & 0xff00) | ((x) >> 24))
+  #define RMD_LOAD(x, i)                                                                           \
+    ((RMD_VEC){x[0][i], x[1][i], x[2][i], x[3][i], x[4][i], x[5][i], x[6][i], x[7][i], x[8][i],    \
+               x[9][i], x[10][i], x[11][i], x[12][i], x[13][i], x[14][i], x[15][i]})
   #define RMD_DUMP(r, s, i)                                                                        \
-    do {                                                                                           \
-      alignas(16) uint32_t tmp[4];                                                                 \
-      vst1q_u32(tmp, s[i]);                                                                        \
-      for (int j = 0; j < 4; ++j) r[j][i] = tmp[j];                                                \
-    } while (0);
+    for (int j = 0; j < RMD_LEN; ++j) r[j][i] = s[i][j];
 
-  #define RMD_F1(x, y, z) veorq_u32(veorq_u32(x, y), z)
-  #define RMD_F2(x, y, z) vbslq_u32(x, y, z)
-  #define RMD_F3(x, y, z) veorq_u32(vorrq_u32(x, vmvnq_u32(y)), z)
-  #define RMD_F4(x, y, z) vbslq_u32(z, x, y)
-  #define RMD_F5(x, y, z) veorq_u32(x, vorrq_u32(y, vmvnq_u32(z)))
+  #define RMD_F1(x, y, z) ((x) ^ (y) ^ (z))
+  #define RMD_F2(x, y, z) (((x) & (y)) | (~(x) & (z)))
+  #define RMD_F3(x, y, z) (((x) | ~(y)) ^ (z))
+  #define RMD_F4(x, y, z) (((x) & (z)) | ((y) & ~(z)))
+  #define RMD_F5(x, y, z) ((x) ^ ((y) | ~(z)))
 
-  #define RMD_ROTL(x, n) vsriq_n_u32(vshlq_n_u32(x, n), x, 32 - (n))
-  #define RMD_ADD2(a, b) vaddq_u32(a, b)
-  #define RMD_ADD3(a, b, c) vaddq_u32(vaddq_u32(a, b), c)
-  #define RMD_ADD4(a, b, c, d) vaddq_u32(vaddq_u32(vaddq_u32(a, b), c), d)
+  #define RMD_ROTL(x, n) (((x) << (n)) | ((x) >> (32 - (n))))
+  #define RMD_ADD2(a, b) ((a) + (b))
+  #define RMD_ADD3(a, b, c) ((a) + (b) + (c))
+  #define RMD_ADD4(a, b, c, d) ((a) + (b) + (c) + (d))
 
 #elif defined(__x86_64__) && defined(__AVX2__) && !defined(NO_SIMD)
   #include <immintrin.h>
