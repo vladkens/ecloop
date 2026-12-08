@@ -1,0 +1,13 @@
+[package]
+name = "ecloop"
+version = "0.6.0"
+edition = "2024"
+publish = false
+
+[features]
+nightly = [] # RIPEMD-160 lanes on std::simd instead of std::arch intrinsics
+
+[profile.release]
+codegen-units = 1
+lto = true
+panic = "abort"
