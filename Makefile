@@ -5,6 +5,13 @@ CC = cc
 CC_FLAGS ?= -O3 -ffast-math -Wall -Wextra
 CC_FLAGS += -pthread
 
+CC_DEFS := $(shell echo | $(CC) -dM -E - 2>/dev/null)
+ifneq (,$(findstring __clang__,$(CC_DEFS)))
+    CC_FLAGS += -flto=thin
+else ifneq (,$(findstring __GNUC__,$(CC_DEFS)))
+    CC_FLAGS += -flto=auto
+endif
+
 ifeq ($(shell uname -m),x86_64)
 	CC_FLAGS += -march=native
 endif
